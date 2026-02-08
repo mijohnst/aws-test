@@ -1,0 +1,321 @@
+---
+# Ansible Playbook: SSH Hardening for Red Hat
+# Applies CIS/STIG-aligned sshd_config lockdown settings.
+# Targets Red Hat family systems (RHEL, CentOS, Fedora, Rocky, Alma).
+
+- name: Lockdown sshd_config on Red Hat systems
+  hosts: all
+  become: yes
+
+  vars:
+    # SSH port - change if using a non-standard port
+    ssh_port: 22
+
+    # Allowed users/groups (uncomment and populate to restrict access)
+    # ssh_allow_users: "admin deployer"
+    # ssh_allow_groups: "sshusers wheel"
+
+    # Banner file path
+    ssh_banner_file: /etc/issue.net
+
+    # Max authentication attempts
+    ssh_max_auth_tries: 3
+
+    # Session timeout (seconds of idle before disconnect)
+    ssh_client_alive_interval: 300
+    ssh_client_alive_count_max: 2
+
+    # Log level
+    ssh_log_level: VERBOSE
+
+  tasks:
+    - name: Verify target is a Red Hat family system
+      ansible.builtin.assert:
+        that:
+          - ansible_os_family == "RedHat"
+        fail_msg: "This playbook only supports Red Hat family systems."
+        success_msg: "Red Hat family system confirmed ({{ ansible_distribution }} {{ ansible_distribution_major_version }})."
+
+    - name: Backup sshd_config before making changes
+      ansible.builtin.copy:
+        src: /etc/ssh/sshd_config
+        dest: /etc/ssh/sshd_config.bak.{{ ansible_date_time.iso8601_basic_short }}
+        remote_src: yes
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Set SSH protocol to 2 (RHEL 7 and earlier)
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*Protocol\b'
+        line: "Protocol 2"
+        state: present
+      when: ansible_distribution_major_version | int <= 7
+      notify: Restart sshd
+
+    - name: Set SSH listen port
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*Port\b'
+        line: "Port {{ ssh_port }}"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable root login
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*PermitRootLogin\b'
+        line: "PermitRootLogin no"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable password authentication
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*PasswordAuthentication\b'
+        line: "PasswordAuthentication no"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable empty passwords
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*PermitEmptyPasswords\b'
+        line: "PermitEmptyPasswords no"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable challenge-response authentication
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*ChallengeResponseAuthentication\b'
+        line: "ChallengeResponseAuthentication no"
+        state: present
+      notify: Restart sshd
+
+    - name: Enable public key authentication
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*PubkeyAuthentication\b'
+        line: "PubkeyAuthentication yes"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable host-based authentication
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*HostbasedAuthentication\b'
+        line: "HostbasedAuthentication no"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable rhosts-based authentication
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*IgnoreRhosts\b'
+        line: "IgnoreRhosts yes"
+        state: present
+      notify: Restart sshd
+
+    - name: Set MaxAuthTries
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*MaxAuthTries\b'
+        line: "MaxAuthTries {{ ssh_max_auth_tries }}"
+        state: present
+      notify: Restart sshd
+
+    - name: Set log level to VERBOSE
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*LogLevel\b'
+        line: "LogLevel {{ ssh_log_level }}"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable X11 forwarding
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*X11Forwarding\b'
+        line: "X11Forwarding no"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable TCP forwarding
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*AllowTcpForwarding\b'
+        line: "AllowTcpForwarding no"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable agent forwarding
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*AllowAgentForwarding\b'
+        line: "AllowAgentForwarding no"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable gateway ports
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*GatewayPorts\b'
+        line: "GatewayPorts no"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable tunneling
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*PermitTunnel\b'
+        line: "PermitTunnel no"
+        state: present
+      notify: Restart sshd
+
+    - name: Set ClientAliveInterval
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*ClientAliveInterval\b'
+        line: "ClientAliveInterval {{ ssh_client_alive_interval }}"
+        state: present
+      notify: Restart sshd
+
+    - name: Set ClientAliveCountMax
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*ClientAliveCountMax\b'
+        line: "ClientAliveCountMax {{ ssh_client_alive_count_max }}"
+        state: present
+      notify: Restart sshd
+
+    - name: Set LoginGraceTime
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*LoginGraceTime\b'
+        line: "LoginGraceTime 60"
+        state: present
+      notify: Restart sshd
+
+    - name: Set MaxStartups to limit unauthenticated connections
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*MaxStartups\b'
+        line: "MaxStartups 10:30:60"
+        state: present
+      notify: Restart sshd
+
+    - name: Set MaxSessions
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*MaxSessions\b'
+        line: "MaxSessions 4"
+        state: present
+      notify: Restart sshd
+
+    - name: Disable user environment processing
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*PermitUserEnvironment\b'
+        line: "PermitUserEnvironment no"
+        state: present
+      notify: Restart sshd
+
+    - name: Use privilege separation (RHEL 7 and earlier)
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*UsePrivilegeSeparation\b'
+        line: "UsePrivilegeSeparation sandbox"
+        state: present
+      when: ansible_distribution_major_version | int <= 7
+      notify: Restart sshd
+
+    - name: Set strict mode for host key checking
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*StrictModes\b'
+        line: "StrictModes yes"
+        state: present
+      notify: Restart sshd
+
+    - name: Set strong ciphers
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*Ciphers\b'
+        line: "Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr"
+        state: present
+      notify: Restart sshd
+
+    - name: Set strong MACs
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*MACs\b'
+        line: "MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256"
+        state: present
+      notify: Restart sshd
+
+    - name: Set strong key exchange algorithms
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*KexAlgorithms\b'
+        line: "KexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group-exchange-sha256"
+        state: present
+      notify: Restart sshd
+
+    - name: Enable SSH warning banner
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*Banner\b'
+        line: "Banner {{ ssh_banner_file }}"
+        state: present
+      notify: Restart sshd
+
+    - name: Create SSH warning banner file
+      ansible.builtin.copy:
+        dest: "{{ ssh_banner_file }}"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          ******************************************************************
+          * WARNING: Unauthorized access to this system is prohibited.     *
+          * All connections are monitored and recorded.                    *
+          * Disconnect IMMEDIATELY if you are not an authorized user.     *
+          ******************************************************************
+
+    - name: Restrict AllowUsers (if defined)
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*AllowUsers\b'
+        line: "AllowUsers {{ ssh_allow_users }}"
+        state: present
+      when: ssh_allow_users is defined
+      notify: Restart sshd
+
+    - name: Restrict AllowGroups (if defined)
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*#?\s*AllowGroups\b'
+        line: "AllowGroups {{ ssh_allow_groups }}"
+        state: present
+      when: ssh_allow_groups is defined
+      notify: Restart sshd
+
+    - name: Set sshd_config file permissions
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Validate sshd configuration
+      ansible.builtin.command: sshd -t
+      changed_when: false
+
+  handlers:
+    - name: Restart sshd
+      ansible.builtin.systemd:
+        name: sshd
+        state: restarted
+        enabled: yes
